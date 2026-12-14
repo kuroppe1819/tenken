@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tenken</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0;
+    --side: #f6f8fa; --sel: #ddf4ff; --add: #e6ffec; --del: #ffebe9;
+    --ok: #1a7f37; --warn: #9a6700;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; color: var(--fg); background: var(--bg); }
+  .layout { display: grid; grid-template-columns: 320px 1fr; height: 100vh; }
+  aside { background: var(--side); border-right: 1px solid var(--line); overflow: auto; padding: 16px 12px; }
+  main { overflow: auto; padding: 24px 32px 80px; }
+  .coverage { padding: 0 8px; margin-bottom: 16px; }
+  .coverage .big { display: flex; justify-content: space-between; align-items: baseline; font-size: 20px; font-weight: 600; }
+  .coverage .count { font-size: 13px; font-weight: 400; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 4px; }
+  .bar > div { height: 100%; background: var(--ok); }
+  .item { display: flex; gap: 8px; width: 100%; text-align: left; border: 1px solid transparent; background: none; padding: 6px 8px; border-radius: 6px; cursor: pointer; font: inherit; color: inherit; }
+  .item:hover { background: #eaeef2; }
+  .item.selected { background: var(--sel); border-color: #54aeff; }
+  .item .t { flex: 1; min-width: 0; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .item .p { flex: none; color: var(--muted); font-size: 12px; padding-top: 2px; }
+  .item .p.done { color: var(--ok); font-weight: 700; }
+  .item.warn { margin-top: 16px; }
+  .item.warn .t { color: var(--warn); }
+  h2 { font-size: 20px; margin: 0 0 20px; }
+  .short { color: var(--muted); font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .reason { margin: -12px 0 20px; }
+  .file { margin: 0 0 24px; }
+  .file-name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; font-weight: 600; padding: 6px 0; border-bottom: 1px solid var(--line); margin-bottom: 8px; position: sticky; top: -24px; background: var(--bg); }
+  .hunk { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 12px; overflow: hidden; }
+  /* The tick box looks like GitHub's "Viewed" box, at the left of the bar. Ticking dims the hunk instead of collapsing it. */
+  .hunk.checked table { opacity: .55; }
+  .hunk-bar { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: var(--side); border-bottom: 1px solid var(--line); font-size: 12px; }
+  .viewed { display: inline-flex; gap: 6px; align-items: center; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: #f3f4f6; color: var(--fg); cursor: pointer; font-size: 12px; line-height: 20px; }
+  .viewed input { margin: 0; cursor: pointer; }
+  .hunk.checked .viewed { background: var(--sel); border-color: #54aeff; }
+  table { width: 100%; border-collapse: collapse; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; table-layout: fixed; }
+  td { padding: 0 8px; white-space: pre; vertical-align: top; }
+  td.num { width: 48px; text-align: right; color: var(--muted); user-select: none; padding: 0 6px; }
+  td.code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  tr.add td { background: var(--add); }
+  tr.add td.num { background: #ccffd8; }
+  tr.del td { background: var(--del); }
+  tr.del td.num { background: #ffd7d5; }
+  tr.ctx td.code { color: var(--muted); }
+  tr.meta td { background: #fff8c5; }
+  .note { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="layout"><aside id="side"></aside><main id="main"></main></div>
+<script>
+const DATA = /*__DATA__*/null;
+
+const hunkById = new Map(DATA.hunks.map((h) => [h.id, h]));
+const hunkOrder = new Map(DATA.hunks.map((h, i) => [h.id, i]));
+const checklist = DATA.checklist.map((w) => ({ ...w, hunks: [...w.hunks].sort((a, b) => hunkOrder.get(a) - hunkOrder.get(b)) }));
+const itemById = new Map(checklist.map((w) => [w.id, w]));
+const assigned = new Set(checklist.flatMap((w) => w.hunks));
+// The id must match NONE in tenken.py, which rejects it as a check id or question.
+const NONE = { id: '__none__', hunks: DATA.hunks.filter((h) => !assigned.has(h.id)).map((h) => h.id) };
+
+// A tick is a (check question × hunk ID) pair. A hunk must be ticked under every check it is
+// evidence for before coverage reaches 100%. Hunks not in the checklist pair with NONE.
+// Hunk IDs come from hunk content, so ticks on hunks untouched by a fix survive. A check whose
+// question text changed is a new check and starts unticked.
+// There is a single storage key, and IDs come only from the path and the changed lines. Ticks
+// therefore survive opening a pull request after a local review, or a rebase, and the same
+// change on another branch under the same question shows the same tick.
+const STORE = 'tenken';
+const checks = new Set(JSON.parse(localStorage.getItem(STORE) || '{}').checks || []);
+const save = () => localStorage.setItem(STORE, JSON.stringify({ checks: [...checks] }));
+const pair = (w, hId) => `${w === NONE ? NONE.id : w.check}\u0000${hId}`;
+const progressOf = (w) => ({ done: w.hunks.filter((h) => checks.has(pair(w, h))).length, total: w.hunks.length });
+// Start with the first check open
+let selected = checklist[0] ?? NONE;
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const renderSide = () => {
+  const ps = [...checklist, NONE].map(progressOf);
+  const done = ps.reduce((n, p) => n + p.done, 0);
+  const total = ps.reduce((n, p) => n + p.total, 0);
+  const pct = total === 0 ? 100 : Math.floor((done / total) * 100);
+  const item = (w, title, cls) => {
+    const p = progressOf(w);
+    const ok = p.done === p.total;
+    return `<button class="item ${cls} ${selected === w ? 'selected' : ''}" data-item="${esc(w.id)}">
+      <span class="t">${esc(title)}</span><span class="p ${ok ? 'done' : ''}">${p.done} / ${p.total}${ok ? ' ✓' : ''}</span>
+    </button>`;
+  };
+  document.getElementById('side').innerHTML = `
+    <div class="coverage">
+      <div class="big">${pct}%<span class="note count">${done} / ${total}</span></div>
+      <div class="bar"><div style="width:${pct}%"></div></div>
+    </div>
+    ${checklist.map((w, i) => item(w, `${i + 1}  ${w.short}`, '')).join('')}
+    ${NONE.hunks.length ? item(NONE, 'Not in the checklist', 'warn') : ''}`;
+};
+
+const hunkHtml = (h, w) => {
+  const checked = checks.has(pair(w, h.id));
+  const sign = { add: '+', del: '-', ctx: ' ', meta: '' };
+  const rows = h.rows
+    .map((r) => `<tr class="${r.kind}"><td class="num">${r.o ?? ''}</td><td class="num">${r.n ?? ''}</td><td class="code">${sign[r.kind]}${esc(r.t)}</td></tr>`)
+    .join('');
+  return `<div class="hunk ${checked ? 'checked' : ''}">
+    <div class="hunk-bar"><label class="viewed"><input type="checkbox" data-hunk="${esc(h.id)}" ${checked ? 'checked' : ''}>Checked</label></div>
+    <table>${rows}</table>
+  </div>`;
+};
+
+
+const renderMain = () => {
+  const main = document.getElementById('main');
+  const w = selected;
+  const head = w === NONE
+    ? `<h2>Not in the checklist</h2><p class="reason">These changes are evidence for no check: either the checklist missed them, or they are not needed. Tick them once read; they stay in this list.</p>`
+    : `<div class="short">${checklist.indexOf(w) + 1}. ${esc(w.short)}</div><h2>${esc(w.check)}</h2>`;
+  const byFile = new Map();
+  for (const id of w.hunks) {
+    const h = hunkById.get(id);
+    if (!byFile.has(h.path)) byFile.set(h.path, []);
+    byFile.get(h.path).push(h);
+  }
+  let files = '';
+  for (const [path, hs] of byFile) files += `<div class="file"><div class="file-name">${esc(path)}</div>${hs.map((h) => hunkHtml(h, w)).join('')}</div>`;
+  main.innerHTML = head + files;
+};
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-item]');
+  if (!b) return;
+  selected = b.dataset.item === NONE.id ? NONE : itemById.get(b.dataset.item);
+  renderSide();
+  renderMain();
+  document.getElementById('main').scrollTop = 0;
+});
+document.addEventListener('change', (e) => {
+  const c = e.target.closest('[data-hunk]');
+  if (!c) return;
+  const p = pair(selected, c.dataset.hunk);
+  c.checked ? checks.add(p) : checks.delete(p);
+  save();
+  // Re-rendering would lose the scroll position, so update only this hunk and the side list
+  c.closest('.hunk').classList.toggle('checked', c.checked);
+  renderSide();
+});
+
+renderSide();
+renderMain();
+</script>
+</body>
+</html>
