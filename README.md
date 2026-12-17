@@ -1,6 +1,6 @@
 # 👷 tenken
 
-The AI lists what to check. Pick one, and every change it's about shows up.
+Shows your code diff for each thing you want to check, with nothing left out.
 
 ## Why
 
@@ -26,7 +26,7 @@ A Claude Code skill. Requires Python 3.9 or later and git.
 
 Note: tested only on macOS so far.
 
-Clone this repository into `~/.claude/skills/tenken`, then run `/tenken` in the repository to review.
+Clone this repository into `~/.claude/skills/tenken`, then run `/tenken` in the repository to review. Only committed changes are reviewed, as in a pull request, so commit your work first.
 
 ## Test
 
