@@ -6,8 +6,9 @@
 <style>
   :root {
     --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0;
-    --side: #f6f8fa; --sel: #ddf4ff; --add: #e6ffec; --del: #ffebe9;
+    --side: #f6f8fa; --add: #e6ffec; --del: #ffebe9;
     --ok: #1a7f37; --warn: #9a6700;
+    --primary: #d9480f; --primary-bg: #fff4e6;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; color: var(--fg); background: var(--bg); }
@@ -21,12 +22,12 @@
   .bar > div { height: 100%; background: var(--ok); }
   .item { display: flex; gap: 8px; width: 100%; text-align: left; border: 1px solid transparent; background: none; padding: 6px 8px; border-radius: 6px; cursor: pointer; font: inherit; color: inherit; }
   .item:hover { background: #eaeef2; }
-  .item.selected { background: var(--sel); border-color: #54aeff; }
+  .item.selected { background: var(--primary-bg); border-color: var(--primary); }
   .item .t { flex: 1; min-width: 0; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
   .item .p { flex: none; color: var(--muted); font-size: 12px; padding-top: 2px; }
   .item .p.done { color: var(--ok); font-weight: 700; }
   .item.warn { margin-top: 16px; }
-  .item.warn .t { color: var(--warn); }
+  .item.warn .t { color: var(--warn); font-weight: 600; }
   h2 { font-size: 20px; margin: 0 0 20px; }
   .short { color: var(--muted); font-size: 13px; font-weight: 600; margin-bottom: 4px; }
   .reason { margin: -12px 0 20px; }
@@ -37,8 +38,8 @@
   .hunk.checked table { opacity: .55; }
   .hunk-bar { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: var(--side); border-bottom: 1px solid var(--line); font-size: 12px; }
   .viewed { display: inline-flex; gap: 6px; align-items: center; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: #f3f4f6; color: var(--fg); cursor: pointer; font-size: 12px; line-height: 20px; }
-  .viewed input { margin: 0; cursor: pointer; }
-  .hunk.checked .viewed { background: var(--sel); border-color: #54aeff; }
+  .viewed input { margin: 0; cursor: pointer; accent-color: var(--primary); }
+  .hunk.checked .viewed { background: var(--primary-bg); border-color: var(--primary); }
   table { width: 100%; border-collapse: collapse; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; table-layout: fixed; }
   td { padding: 0 8px; white-space: pre; vertical-align: top; }
   td.num { width: 48px; text-align: right; color: var(--muted); user-select: none; padding: 0 6px; }
