@@ -22,13 +22,10 @@ Pass a range or a pathspec (from the repository root) only when the user asks.
 {"checklist": [{"id": "c1", "short": "Lookups by id", "check": "Is every value changed from name to id passed only to user lookups (selector, Map key)?", "hunks": ["3f9a12c0"]}]}
 ```
 
-- Turn the user's viewpoints into checks first.
-- `check`: one yes/no question answerable from the diff, using its identifiers. No reasons or generic items. End with "(guess)" if inferred.
-- `short`: 30 characters at most.
-- One sentence per question; split otherwise. Group hunks one question can judge.
-- 5 to 10 checks: definitions, then bulk changes, then judgment calls.
-- Read each hunk and list it under every check it supports. No catch-all check.
-- Tests, stories and mocks get file-specific questions too.
+- Use the viewpoints or the intent of the change (a request, an issue, a PR description) the user gave, if any; otherwise write checks from the diff and the commit messages.
+- One yes/no question per check, in one sentence; split it otherwise. Group the hunks one question can judge.
+- No catch-all check: the script gathers the hunks in no check by itself.
+- `short`: as short as you can.
 
 ## 3. Render
 
@@ -40,7 +37,7 @@ Pass the `name` from step 1 if it is not the current branch. This opens the page
 
 ## 4. Hand over
 
-Report the checks, what the hunks in no check seem to be, and any part of a hunk no check covers.
+Report the checks, what the hunks in no check seem to be, and any part of a hunk no check covers. Ask whether to add or change checks.
 
 ## 5. Changes
 
